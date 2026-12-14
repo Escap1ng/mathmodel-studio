@@ -64,6 +64,30 @@ jobs:
       - name: 构建
         run: npm run build
 
+  unit-tests:
+    name: Python 单元测试 · ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 装数值与 PDF 依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r modeling/requirements.txt
+
+      - name: modeling 单元测试
+        run: python -m unittest discover -s modeling/tests -v
+
+      - name: gateway 契约测试
+        run: python -m unittest discover -s gateway/tests -v
+
   core-pipeline:
     name: 核心离线全链 · ubuntu
     runs-on: ubuntu-latest
