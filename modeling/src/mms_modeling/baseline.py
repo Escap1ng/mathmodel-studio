@@ -50,7 +50,8 @@ def read_table(path: Path) -> tuple[list[str], np.ndarray]:
             continue
     if text is None:
         raise SystemExit("数据文件无法解码（试过 utf-8-sig / gbk / utf-8）")
-    rows = [row for row in csv.reader(text.splitlines()) if any(cell.strip() for cell in row)]
+    delimiter = "\\t" if Path(path).suffix.lower() == ".tsv" else ","
+    rows = [row for row in csv.reader(text.splitlines(), delimiter=delimiter) if any(cell.strip() for cell in row)]
     if len(rows) < 3:
         raise SystemExit("数据行数不足：至少需要表头加两行数据")
     header = [cell.strip() or f"col{i + 1}" for i, cell in enumerate(rows[0])]

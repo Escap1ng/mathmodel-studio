@@ -68,7 +68,7 @@ def prepare(paths: list[Path], work_dir: Path) -> dict:
         suffix = path.suffix.lower()
         try:
             if suffix in (".csv", ".tsv"):
-                tables.append(_csv_table(path, label))
+                tables.append(_csv_table(path, label, work_dir / "tables", used_names))
             elif suffix == ".xlsx":
                 tables.extend(_xlsx_tables(path, label, work_dir / "tables", used_names, errors))
             elif suffix == ".docx":
@@ -100,20 +100,35 @@ def _decode(raw: bytes) -> str | None:
     return None
 
 
-def _csv_table(path: Path, label: str) -> dict:
+def _csv_table(path: Path, label: str, out_dir: Path, used: set[str]) -> dict:
+    """CSV / TSV 解码后统一写成 UTF-8-SIG CSV，下游只面对一种表格格式。"""
     text = _decode(path.read_bytes())
     if text is None:
         raise ValueError("文件无法解码（试过 utf-8-sig / gbk / utf-8）")
     delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
     rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter) if any(cell.strip() for cell in row)]
     width = max((len(row) for row in rows), default=0)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = _unique_csv(out_dir, _slug(path.stem), used)
+    with target.open("w", encoding="utf-8-sig", newline="") as fh:
+        csv.writer(fh).writerows(rows)
     return {
         "name": label,
         "sheet": "",
-        "path": str(path),
+        "path": str(target),
         "rows": max(0, len(rows) - 1),
         "cols": width,
     }
+
+
+def _unique_csv(out_dir: Path, stem: str, used: set[str]) -> Path:
+    target = out_dir / f"{stem}.csv"
+    suffix = 2
+    while target.name in used:
+        target = out_dir / f"{stem}_{suffix}.csv"
+        suffix += 1
+    used.add(target.name)
+    return target
 
 
 # ---------- ZIP ----------
@@ -350,12 +365,7 @@ def _xlsx_tables(path: Path, label: str, out_dir: Path, used: set[str], errors: 
             if not rows:
                 continue
             stem = f"{_slug(path.stem)}__{_slug(name)}"
-            target = out_dir / f"{stem}.csv"
-            suffix = 2
-            while target.name in used:
-                target = out_dir / f"{stem}_{suffix}.csv"
-                suffix += 1
-            used.add(target.name)
+            target = _unique_csv(out_dir, stem, used)
             with target.open("w", encoding="utf-8-sig", newline="") as fh:
                 csv.writer(fh).writerows(rows)
             tables.append(

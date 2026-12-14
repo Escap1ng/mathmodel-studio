@@ -63,6 +63,17 @@ class BaselineScriptTests(unittest.TestCase):
         self.assertEqual(result["data"], "one.csv")
         self.assertEqual([item["name"] for item in result["datasets"]], ["one.csv"])
 
+    def test_tsv_direct(self) -> None:
+        tsv = self.root / "a.tsv"
+        tsv.write_text(
+            "x\ty\n" + "\n".join(f"{index}\t{2 * index + 1}" for index in range(12)) + "\n",
+            encoding="utf-8",
+        )
+        proc = self.run_script(tsv)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = self.result()
+        self.assertEqual((result["cols"], result["target"]), (2, "y"))
+
     def test_multiple_datasets_keep_order(self) -> None:
         first = self.root / "产量.csv"
         second = self.root / "说明.csv"

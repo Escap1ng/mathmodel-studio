@@ -136,6 +136,18 @@ class IngestTests(unittest.TestCase):
         second = info["tables"][1]
         self.assertEqual((second["sheet"], second["rows"]), ("说明", 1))
 
+    def test_tsv_becomes_csv(self) -> None:
+        src = self.root / "数据.tsv"
+        src.write_text("x\ty\n1\t2\n3\t4\n", encoding="utf-8")
+        info = ingest.prepare([src], self.work)
+        self.assertEqual(info["errors"], [])
+        self.assertEqual(len(info["tables"]), 1)
+        table = info["tables"][0]
+        self.assertEqual((table["name"], table["rows"], table["cols"]), ("数据.tsv", 2, 2))
+        self.assertTrue(table["path"].endswith(".csv"))
+        self.assertNotEqual(table["path"], str(src))
+        self.assertEqual(read_csv(Path(table["path"])), [["x", "y"], ["1", "2"], ["3", "4"]])
+
     def test_docx_text_in_order(self) -> None:
         src = self.root / "要求.docx"
         make_docx(src)

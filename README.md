@@ -65,7 +65,7 @@
 
 所有论文数值只来自本次运行的 `result.json`。没有可用模型时进入离线模式：内置基线脚本 + 样例稿，事件与界面会标明兜底，不冒充按本题生成。
 
-附件支持 CSV / TSV / XLSX / DOCX / PDF 以及包含它们的 ZIP。XLSX 的每个工作表转成一份 CSV，可用表按附件顺序作为 `--data` 传给 `solution.py`（第一张为主表，用于数据画像与基线拟合）；DOCX / PDF 只抽正文文字，并入题面上下文，题面留空时直接作为题面。PDF 文字抽取用纯 Python 的 pypdf（Chrome / Word 导出常见的康熙部首会归一成统一码）；扫描件没有文字层，需先自行 OCR。
+附件支持 CSV / TSV / XLSX / DOCX / PDF 以及包含它们的 ZIP。CSV / TSV 统一转成 UTF-8 CSV，XLSX 的每个工作表也各转成一份 CSV，可用表按附件顺序作为 `--data` 传给 `solution.py`（第一张为主表，用于数据画像与基线拟合）；DOCX / PDF 只抽正文文字，并入题面上下文，题面留空时直接作为题面。PDF 文字抽取用纯 Python 的 pypdf（Chrome / Word 导出常见的康熙部首会归一成统一码）；扫描件没有文字层，需先自行 OCR。
 
 ## 运行方式
 
