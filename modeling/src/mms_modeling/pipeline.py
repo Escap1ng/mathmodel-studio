@@ -15,7 +15,7 @@ from pathlib import Path
 from mms_gateway import llm
 from mms_gateway.provider import CancelledError
 
-from . import baseline, ingest, paper_build, paper_gen
+from . import baseline, ingest, paper_build, paper_gen, proc
 
 PHASES = [
     {"id": 1, "label": "题面拆解"},
@@ -250,16 +250,24 @@ class Pipeline:
 
         return on_delta
 
+    def _check_stop(self) -> None:
+        if self.should_stop():
+            raise CancelledError()
+
     # ---------- 主流程 ----------
 
     def run(self) -> dict:
         try:
             self._prepare_data()
+            self._check_stop()
             self._step_problem()
+            self._check_stop()
             self._step_method()
+            self._check_stop()
             self._step_solve()
+            self._check_stop()
             self._step_paper()
-        except CancelledError:
+        except (CancelledError, proc.Cancelled):
             self.error = "已取消"
             self._finish(False, cancelled=True)
             return self.summary()
@@ -384,6 +392,7 @@ class Pipeline:
         feedback = ""
         code = ""
         for round_no in range(1, P4_MAX_ROUNDS + 1):
+            self._check_stop()
             if self.provider:
                 user = self._p4_user(feedback)
                 try:
@@ -406,7 +415,9 @@ class Pipeline:
             self._phase(3, "ok", f"solution.py · {len(code.splitlines())} 行")
 
             self._phase(4, "running")
-            run = baseline.run_baseline(code_dir, data_paths, out_dir)
+            run = baseline.run_baseline(
+                code_dir, data_paths, out_dir, should_stop=self.should_stop
+            )
             if run.get("ok"):
                 stats = run.get("result") or {}
                 self.outputs = {
@@ -454,6 +465,7 @@ class Pipeline:
         prev_tex = ""
         last_error = ""
         for round_no in range(1, P5_MAX_ROUNDS + 1):
+            self._check_stop()
             tex = ""
             source = "模型撰写"
             if self.provider:
@@ -474,7 +486,7 @@ class Pipeline:
             source_tex.write_text(tex, encoding="utf-8")
             self._log(f"第 {round_no} 轮：论文稿 {len(tex.splitlines())} 行（{source}），开始排版。")
 
-            ok, payload = paper_build.build(workdir, source_tex, figure)
+            ok, payload = paper_build.build(workdir, source_tex, figure, should_stop=self.should_stop)
             if ok:
                 artifacts = payload.get("artifacts") or {}
                 self.outputs.update(

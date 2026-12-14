@@ -10,9 +10,10 @@ import csv
 import io
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
+
+from . import proc
 
 SCRIPT_NAME = "solution.py"
 SAMPLE_NAME = "sample.csv"
@@ -278,7 +279,11 @@ def ensure_sample(code_dir: Path) -> Path:
 
 
 def run_baseline(
-    code_dir: Path, data_paths: list[Path], out_dir: Path, timeout: int = 180
+    code_dir: Path,
+    data_paths: list[Path],
+    out_dir: Path,
+    timeout: int = 180,
+    should_stop=None,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     env = {
@@ -296,18 +301,10 @@ def run_baseline(
         str(out_dir),
     ]
     try:
-        proc = subprocess.run(
-            command,
-            cwd=str(code_dir),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            timeout=timeout,
-            check=False,
+        returncode, stdout, stderr = proc.run_command(
+            command, code_dir, env=env, timeout=timeout, should_stop=should_stop
         )
-    except subprocess.TimeoutExpired:
+    except TimeoutError:
         return {
             "ok": False,
             "exit": -1,
@@ -330,12 +327,12 @@ def run_baseline(
         for kind in ("png", "pdf", "svg")
         if (out_dir / f"figure.{kind}").is_file()
     }
-    ok = proc.returncode == 0 and len(outputs) == 3
+    ok = returncode == 0 and len(outputs) == 3
     return {
         "ok": ok,
-        "exit": proc.returncode,
-        "stdout": proc.stdout,
-        "stderr": proc.stderr,
+        "exit": returncode,
+        "stdout": stdout,
+        "stderr": stderr,
         "result": result,
         "outputs": outputs,
         "command": " ".join(command),

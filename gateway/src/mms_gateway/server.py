@@ -365,6 +365,18 @@ def serve(port: int = 0, runner_factory=None) -> int:
     thread = threading.Thread(target=server.serve_forever, name="mms-http", daemon=True)
     thread.start()
     stop.wait()
+    with server.jobs_lock:
+        jobs = list(server.jobs.values())
+    for job in jobs:
+        job.cancel()
+    deadline = time.monotonic() + 5
+    for job in jobs:
+        with job.cond:
+            while not job.done:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                job.cond.wait(timeout=remaining)
     server.shutdown()
     server.server_close()
     return 0

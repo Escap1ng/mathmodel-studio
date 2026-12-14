@@ -13,6 +13,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import proc
+
 FIGURE_TARGET = Path("figures") / "final" / "fig1_residual.png"
 XELATEX_TIMEOUT = 300
 PANDOC_TIMEOUT = 180
@@ -79,24 +81,17 @@ def env_status() -> dict:
     }
 
 
-def _run(cmd: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
+def _run(cmd: list[str], cwd: Path, timeout: int, should_stop=None) -> subprocess.CompletedProcess:
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     try:
-        return subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            timeout=timeout,
-            check=False,
+        returncode, stdout, stderr = proc.run_command(
+            cmd, cwd, env=env, timeout=timeout, should_stop=should_stop
         )
-    except subprocess.TimeoutExpired as exc:
+    except TimeoutError as exc:
         raise RuntimeError(f"命令超时（{timeout}s）：{cmd[0]}") from exc
     except OSError as exc:
         raise RuntimeError(f"无法执行 {cmd[0]}：{exc}") from exc
+    return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
 
 
 def _check_artifact(path: Path, kind: str) -> tuple[bool, str]:
@@ -120,8 +115,10 @@ def _first_error(log: str) -> str:
     return ""
 
 
-def build(workdir: Path, source_tex: Path, figure_png: Path | None) -> tuple[bool, dict]:
+def build(workdir: Path, source_tex: Path, figure_png: Path | None, should_stop=None) -> tuple[bool, dict]:
     """把稿件与配图放进 workdir，编译 PDF/DOCX。返回 (ok, payload)。"""
+    if should_stop is not None and should_stop():
+        raise proc.Cancelled("已取消")
     env = env_status()
     if not env["ok"]:
         return False, {
@@ -164,17 +161,18 @@ def build(workdir: Path, source_tex: Path, figure_png: Path | None) -> tuple[boo
     for index in (1, 2):
         started = time.time()
         try:
-            proc = _run(
+            proc_x = _run(
                 [xelatex, "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape", "paper.tex"],
                 workdir,
                 XELATEX_TIMEOUT,
+                should_stop,
             )
         except RuntimeError as exc:
             step(f"xelatex-{index}", f"xelatex 第 {index} 遍", False, str(exc), started)
             return False, _payload(env, steps, {}, str(exc), log_tail, workdir)
-        log_tail = _tail(proc.stdout + "\n" + proc.stderr)
-        ok = proc.returncode == 0
-        detail = "编译通过" if ok else _first_error(proc.stdout) or f"xelatex 退出 {proc.returncode}"
+        log_tail = _tail(proc_x.stdout + "\n" + proc_x.stderr)
+        ok = proc_x.returncode == 0
+        detail = "编译通过" if ok else _first_error(proc_x.stdout) or f"xelatex 退出 {proc_x.returncode}"
         step(f"xelatex-{index}", f"xelatex 第 {index} 遍", ok, detail, started)
         if not ok:
             return False, _payload(env, steps, {}, f"xelatex 第 {index} 遍失败：{detail}", log_tail, workdir)
@@ -187,14 +185,14 @@ def build(workdir: Path, source_tex: Path, figure_png: Path | None) -> tuple[boo
 
     started = time.time()
     try:
-        proc = _run([pandoc, "paper.tex", "-o", "paper.docx", "--resource-path=."], workdir, PANDOC_TIMEOUT)
+        proc_p = _run([pandoc, "paper.tex", "-o", "paper.docx", "--resource-path=."], workdir, PANDOC_TIMEOUT, should_stop)
     except RuntimeError as exc:
         step("pandoc", "pandoc 转 Word", False, str(exc), started)
         return False, _payload(env, steps, {}, str(exc), log_tail, workdir)
     docx = workdir / "paper.docx"
     docx_ok, docx_detail = _check_artifact(docx, "DOCX")
     step("pandoc", "pandoc 转 Word", docx_ok,
-         docx_detail if docx_ok else _tail(proc.stderr, 400) or docx_detail, started)
+         docx_detail if docx_ok else _tail(proc_p.stderr, 400) or docx_detail, started)
     if not docx_ok:
         return False, _payload(env, steps, {}, docx_detail, log_tail, workdir)
 

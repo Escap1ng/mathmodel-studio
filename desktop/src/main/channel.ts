@@ -1,6 +1,16 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { join } from 'node:path'
 import type { RunEvent, RuntimeStatus } from '../shared/api'
+
+function killTree(child: ChildProcessWithoutNullStreams): void {
+  const pid = child.pid
+  if (!pid) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+  } else {
+    child.kill()
+  }
+}
 
 // 与 gateway/src/mms_gateway/server.py 的握手契约。渲染层永远拿不到 port 与 token。
 export interface ChannelHandshake {
@@ -111,7 +121,7 @@ export class Channel {
         }
       })
     } catch (err) {
-      child.kill()
+      killTree(child)
       this.child = null
       this.handshake = null
       const message = err instanceof Error ? err.message : String(err)
@@ -238,6 +248,6 @@ export class Channel {
     const child = this.child
     this.child = null
     this.handshake = null
-    if (child) child.kill()
+    if (child) killTree(child)
   }
 }
