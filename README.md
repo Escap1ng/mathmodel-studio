@@ -113,7 +113,7 @@
 | `modeling/src/mms_modeling/ingest.py` | 附件解析：XLSX / DOCX / PDF / ZIP → CSV 与上下文文字 |
 | `modeling/src/mms_modeling/paper_gen.py` / `paper_build.py` | 论文生成与排版 |
 | `modeling/src/mms_modeling/templates/` | 论文骨架与写作规范 |
-| `modeling/skills/` | 技能包：core / methods / figure / diagram / paper / deai / score（领域资产，当前一键流水线尚未调用） |
+| `modeling/skills/` | 技能包：math-modeling-helper（单文件 SKILL.md，MIT，来源 math-modeling-skill v3.4.1；当前一键流水线尚未调用） |
 | `gateway/src/mms_gateway/server.py` | 本机 HTTP + SSE 通道，runner 由外部注入 |
 | `gateway/src/mms_gateway/provider.py` | OpenAI 兼容流式客户端 |
 | `gateway/src/mms_gateway/llm.py` | JSON / 文本调用与重试 |
