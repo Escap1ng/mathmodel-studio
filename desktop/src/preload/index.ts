@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type {
   ProblemFile,
   ProviderList,
@@ -34,7 +34,8 @@ const studioApi = {
 
   files: {
     pickProblem: (): Promise<ProblemFile | null> => ipcRenderer.invoke('files:pick-problem'),
-    pickData: (): Promise<string[]> => ipcRenderer.invoke('files:pick-data')
+    pickData: (): Promise<string[]> => ipcRenderer.invoke('files:pick-data'),
+    pathForFile: (file: File): string => webUtils.getPathForFile(file)
   },
 
   run: {

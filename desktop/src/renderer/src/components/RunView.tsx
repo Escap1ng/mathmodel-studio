@@ -47,10 +47,14 @@ export default function RunView({ live, conversation, onOpen, onReveal }: Props)
   const picked = done?.picked ?? conversation.picked
   const sources = done?.sources ?? conversation.sources
   const seconds = done?.seconds ?? conversation.seconds
-  const failed = done ? !done.ok : conversation.status === 'error'
   const error = done?.error ?? conversation.error
+  const cancelled = Boolean(done?.cancelled) || error === '已取消'
+  const failed = (done ? !done.ok : conversation.status === 'error') && !cancelled
+  const running = conversation.status === 'running' && !done
   const [image, setImage] = useState<string | null>(null)
+  const [follow, setFollow] = useState(true)
   const logRef = useRef<HTMLDivElement>(null)
+  const followRef = useRef(true)
 
   useEffect(() => {
     const path = outputs?.png
@@ -68,9 +72,29 @@ export default function RunView({ live, conversation, onOpen, onReveal }: Props)
   }, [outputs?.png])
 
   useEffect(() => {
+    followRef.current = true
+    setFollow(true)
+  }, [conversation.id])
+
+  useEffect(() => {
+    const element = logRef.current
+    if (element && followRef.current) element.scrollTop = element.scrollHeight
+  }, [live?.logs, live?.progress])
+
+  function onLogScroll(): void {
+    const element = logRef.current
+    if (!element) return
+    const near = element.scrollHeight - element.scrollTop - element.clientHeight < 24
+    followRef.current = near
+    setFollow(near)
+  }
+
+  function jumpToBottom(): void {
+    followRef.current = true
+    setFollow(true)
     const element = logRef.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [live?.logs, live?.progress])
+  }
 
   return (
     <div className="run">
@@ -88,19 +112,24 @@ export default function RunView({ live, conversation, onOpen, onReveal }: Props)
               )
             })}
           </ol>
-          <div className="log" ref={logRef}>
-            {live.logs.map((line, index) => (
-              <div className={`log-line ${line.level}`} key={index}>{line.text}</div>
-            ))}
-            {live.progress && <div className="log-progress">{live.progress}</div>}
+          <div className="log-wrap">
+            <div className="log" ref={logRef} onScroll={onLogScroll}>
+              {live.logs.map((line, index) => (
+                <div className={`log-line ${line.level}`} key={index}>{line.text}</div>
+              ))}
+              {live.progress && <div className="log-progress">{live.progress}</div>}
+            </div>
+            {!follow && (
+              <button className="log-jump" type="button" onClick={jumpToBottom}>回到底部</button>
+            )}
           </div>
         </>
       )}
 
-      {(outputs || failed) && (
+      {(outputs || failed || cancelled) && (
         <div className="result">
-          <div className={`result-head ${failed ? 'error' : 'ok'}`}>
-            <strong>{conversation.status === 'running' && !done ? '运行中' : failed ? '运行失败' : '运行完成'}</strong>
+          <div className={`result-head ${cancelled ? 'cancelled' : failed ? 'error' : 'ok'}`}>
+            <strong>{running ? '运行中' : cancelled ? '已取消' : failed ? '运行失败' : '运行完成'}</strong>
             {seconds ? <span>{seconds}s</span> : null}
           </div>
           {picked && <p className="result-method">方法：{picked}</p>}
@@ -114,10 +143,11 @@ export default function RunView({ live, conversation, onOpen, onReveal }: Props)
           {image && <img className="figure" src={image} alt="求解图" />}
           {outputs?.paperError && <p className="hint">{outputs.paperError}</p>}
           {failed && error && <p className="banner error">{error}</p>}
+          {cancelled && <p className="hint">本次运行已取消，没有生成完整交付物。</p>}
           <div className="buttons">
-            <button className="ghost" onClick={() => onOpen(outputs?.paperPdf)} disabled={!outputs?.paperPdf}>打开 PDF</button>
-            <button className="ghost" onClick={() => onOpen(outputs?.paperDocx)} disabled={!outputs?.paperDocx}>打开 Word</button>
-            <button className="ghost" onClick={() => onReveal(outputs?.dir)} disabled={!outputs?.dir}>结果文件夹</button>
+            <button className="ghost" type="button" onClick={() => onOpen(outputs?.paperPdf)} disabled={!outputs?.paperPdf}>打开 PDF</button>
+            <button className="ghost" type="button" onClick={() => onOpen(outputs?.paperDocx)} disabled={!outputs?.paperDocx}>打开 Word</button>
+            <button className="ghost" type="button" onClick={() => onReveal(outputs?.dir)} disabled={!outputs?.dir}>结果文件夹</button>
           </div>
         </div>
       )}

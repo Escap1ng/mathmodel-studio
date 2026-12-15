@@ -18,7 +18,7 @@ export default function Welcome({ onNewConversation, onExample }: Props): JSX.El
         </p>
         <ol className="welcome-steps">
           <li><b>粘贴或导入赛题</b><span>支持 txt / md / tex，或直接在输入框写题目。</span></li>
-          <li><b>附上数据（可选）</b><span>CSV / TSV；不附数据时用内置样例跑通链路。</span></li>
+          <li><b>附上数据（可选）</b><span>CSV / TSV / XLSX / DOCX / PDF / ZIP，可多选或拖入窗口；不附数据时用内置样例跑通链路。</span></li>
           <li><b>开始建模</b><span>自动选模、写代码、运行与修复，全程进度可见。</span></li>
           <li><b>查看交付物</b><span>求解图、result.json、paper.pdf / paper.docx。</span></li>
         </ol>

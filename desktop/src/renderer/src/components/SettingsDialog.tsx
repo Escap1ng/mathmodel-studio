@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
 import type { ProviderList, ProviderView } from '../../../shared/api'
 
 interface Props {
@@ -20,9 +20,16 @@ export default function SettingsDialog({ open, providers, onClose, onChanged }: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const initialized = useRef(false)
+  const selectRef = useRef<HTMLSelectElement>(null)
 
   useEffect(() => {
-    if (!open || !providers) return
+    if (!open) {
+      initialized.current = false
+      return
+    }
+    if (initialized.current || !providers) return
+    initialized.current = true
     const view = providers.providers.find((item) => item.id === providers.activeProvider) ?? providers.providers[0]
     if (view) {
       setSelected(view.id)
@@ -32,6 +39,7 @@ export default function SettingsDialog({ open, providers, onClose, onChanged }: 
     setApiKey('')
     setError('')
     setNote('')
+    selectRef.current?.focus()
   }, [open, providers])
 
   if (!open) return null
@@ -89,17 +97,32 @@ export default function SettingsDialog({ open, providers, onClose, onChanged }: 
     }
   }
 
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key === 'Escape' && !busy) {
+      event.preventDefault()
+      onClose()
+      return
+    }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !busy) {
+      event.preventDefault()
+      void save()
+    }
+  }
+
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="设置">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}
+    >
+      <div className="modal" role="dialog" aria-modal="true" aria-label="设置" onKeyDown={onKeyDown}>
         <header className="modal-head">
           <h2>设置</h2>
-          <button className="icon" onClick={onClose} aria-label="关闭">×</button>
+          <button className="icon" type="button" onClick={onClose} disabled={busy} aria-label="关闭">×</button>
         </header>
 
         <label className="field">
           <span>服务商</span>
-          <select value={selected} onChange={(event) => selectProvider(event.target.value)}>
+          <select ref={selectRef} value={selected} onChange={(event) => selectProvider(event.target.value)}>
             {providers?.providers.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.display}
@@ -155,11 +178,17 @@ export default function SettingsDialog({ open, providers, onClose, onChanged }: 
 
         <footer className="modal-foot">
           {!isFake && (
-            <button className="ghost" onClick={clearKey} disabled={busy}>
+            <button className="ghost" type="button" onClick={clearKey} disabled={busy}>
               清除 Key
             </button>
           )}
-          <button className="primary" onClick={save} disabled={busy || !view}>
+          <button
+            className="primary"
+            type="button"
+            onClick={save}
+            disabled={busy || !view}
+            title={isFake ? undefined : '保存（Ctrl+Enter）'}
+          >
             {busy ? '保存中…' : '保存'}
           </button>
         </footer>

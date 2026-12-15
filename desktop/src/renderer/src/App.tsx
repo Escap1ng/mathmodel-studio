@@ -42,6 +42,10 @@ export default function App(): JSX.Element {
   useEffect(() => saveUi(ui), [ui])
 
   useEffect(() => {
+    document.title = activeConversation ? `${activeConversation.title} — MathModel Studio` : 'MathModel Studio'
+  }, [activeConversation?.title])
+
+  useEffect(() => {
     void window.studio.runtime.status().then(setRuntime)
     return window.studio.runtime.onStatus(setRuntime)
   }, [])
@@ -192,15 +196,40 @@ export default function App(): JSX.Element {
     }))
   }
 
-  function deleteConversation(id: string): void {
+  function renameWorkspace(id: string, name: string): void {
     setUi((prev) => ({
       ...prev,
-      workspaces: prev.workspaces.map((workspace) => ({
-        ...workspace,
-        conversations: workspace.conversations.filter((item) => item.id !== id)
-      })),
-      activeConversationId: prev.activeConversationId === id ? null : prev.activeConversationId
+      workspaces: prev.workspaces.map((workspace) =>
+        workspace.id === id ? { ...workspace, name } : workspace
+      )
     }))
+  }
+
+  function deleteConversation(id: string): void {
+    const target = ui.workspaces.flatMap((workspace) => workspace.conversations).find((item) => item.id === id)
+    if (target?.runId && target.status === 'running') {
+      const runId = target.runId
+      void window.studio.run.cancel(runId).catch(() => undefined)
+      setLive((prev) => {
+        if (!(runId in prev)) return prev
+        const next = { ...prev }
+        delete next[runId]
+        return next
+      })
+    }
+    setUi((prev) => {
+      let nextActive = prev.activeConversationId
+      const workspaces = prev.workspaces.map((workspace) => {
+        const index = workspace.conversations.findIndex((item) => item.id === id)
+        if (index === -1) return workspace
+        const conversations = workspace.conversations.filter((item) => item.id !== id)
+        if (prev.activeConversationId === id) {
+          nextActive = conversations[Math.min(index, conversations.length - 1)]?.id ?? null
+        }
+        return { ...workspace, conversations }
+      })
+      return { ...prev, workspaces, activeConversationId: nextActive }
+    })
   }
 
   async function send(convId: string, problem: string, dataPaths: string[]): Promise<void> {
@@ -252,6 +281,7 @@ export default function App(): JSX.Element {
         runtime={runtime}
         onSelectWorkspace={selectWorkspace}
         onNewWorkspace={newWorkspace}
+        onRenameWorkspace={renameWorkspace}
         onSelectConversation={selectConversation}
         onNewConversation={(workspaceId) => newConversation(workspaceId)}
         onDeleteConversation={deleteConversation}
@@ -264,7 +294,7 @@ export default function App(): JSX.Element {
             live={activeConversation.runId ? live[activeConversation.runId] : undefined}
             providerLabel={activeProvider ? activeProvider.display : '读取中'}
             runtimeReady={runtime.state === 'ready'}
-            onSend={(problem, dataPaths) => void send(activeConversation.id, problem, dataPaths)}
+            onSend={(problem, dataPaths) => send(activeConversation.id, problem, dataPaths)}
             onCancel={() => void cancel()}
             onOpen={(path) => void openArtifact(path)}
             onReveal={(path) => void revealArtifact(path)}
